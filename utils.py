@@ -120,6 +120,11 @@ def cleaning_epcs(df):
             'dtype': pl.Float32,
             'required': True
         },
+        'metres_cadastre': {
+            'name': 'BuiltArea',
+            'dtype': pl.Float32,
+            'required': False
+        },
         'qualificacio_d_emissions': {
             'name': 'RatingCO2Emissions',
             'dtype': pl.Utf8,
@@ -402,7 +407,7 @@ def CTE2023_max_transmittance_per_element(spanishClimateZoneWinter, commercialUs
 
     return {k: v[spanishClimateZoneWinter] for k, v in limits.items()}
 
-def cleaning_envelopes(df):
+def cleaning_envelopes(df, epcs):
     """
     Mapping and validate the building envelope characteristics dataset of the EPCs.
     :param df:
@@ -574,17 +579,75 @@ def cleaning_envelopes(df):
 
     df = filter_and_map(df, mapping_envelopes_columns)
 
-    df = envelopes
+    validate_fields = [
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "AirContactEnvelope",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementArea": {"min": 0.05, "max": 1000, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "AirContactRoof",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementArea": {"min": 0.05, "max": 1000, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "IndoorEnvelope",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementArea": {"min": 0.05, "max": 1000, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "ThermalBridges",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementLength": {"min": 0.0, "max": 1000, 'coarce': False}},
+                #{"ElementArea": {"min": 0.0, "max": 100, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "TerrainContactEnvelope",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementArea": {"min": 0.05, "max": 1000, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "NonHabitableAreaContactEnvelop",
+            "validate": [
+                {"Transmittance": {"min": 0.05, "max": 6, 'coarce': False}}#,
+                #{"ElementArea": {"min": 0.05, "max": 1000, 'coarce': False}}
+            ]
+        },
+        {
+            "filter": pl.col("SolarFactor") == 0.0,
+            "validate": [
+                {"SolarFactor": None}
+            ]
+        },
+        {
+            "filter": pl.col("SolarFactor") < 0.0,
+            "validate": [
+                {"SolarFactor": pl.col("SolarFactor") * pl.lit(-1.0)}
+            ]
+        },
+        {
+            "filter": pl.col("BuildingEnvelopeType") == "Window",
+            "validate": [
+                {"Transmittance": {"min": 0.1, "max": 12, 'coarce': False}},
+                {"SolarFactor": {"min": 0, "max": 1, 'coarce': True}}#,
+                #{"ElementArea": {"min": 0.05, "max": 150, 'coarce': False}}
+            ]
+        }
+    ]
 
-    "BuildingEnvelopeType":"Window",
+    df = validate_fields_df(df, validate_fields)
 
-    "NonHabitableAreaContactEnvelop…
-    "AirContactEnvelope"
-    "AirContactRoof"
-    "IndoorEnvelope"
-    "TerrainContactEnvelope"
-    df.filter(pl.col("BuildingEnvelopeType") == "Window")
-
+    df = df.join(epcs[['IdFromOrganization','BuiltArea','MainUse']],on='IdFromOrganization')
 
     return df
 
@@ -2026,39 +2089,8 @@ def cleaning_hvacs(df):
     }
     df = filter_and_map(df, mapping_hvacs_columns)
 
-    # Share information between NominalCOP and SeasonalCOP and convert presumably percentual results to ratios.
-    df = df.with_columns(
-        pl.when(pl.col('SystemNominalCOP').is_null())
-        .then(pl.col('SystemSeasonalCOP'))
-        .otherwise(pl.col('SystemNominalCOP'))
-        .alias('SystemNominalCOP')
-    )
-    df = df.with_columns(
-        pl.when(pl.col('SystemSeasonalCOP').is_null())
-        .then(pl.col('SystemNominalCOP'))
-        .otherwise(pl.col('SystemSeasonalCOP'))
-        .alias('SystemSeasonalCOP')
-    )
-    df = df.with_columns(
-        pl.when(pl.col('SystemNominalCOP') > 10)
-        .then(pl.col('SystemNominalCOP') / 100)
-        .otherwise(pl.col('SystemNominalCOP'))
-        .alias('SystemNominalCOP')
-    )
-    df = df.with_columns(
-        pl.when(pl.col('SystemSeasonalCOP') > 10)
-        .then(pl.col('SystemSeasonalCOP') / 100)
-        .otherwise(pl.col('SystemSeasonalCOP'))
-        .alias('SystemSeasonalCOP')
-    )
-    df = df.with_columns(
-        pl.when(pl.col('SystemSeasonalCOP') <= pl.col('SystemNominalCOP'))
-        .then(pl.col('SystemSeasonalCOP'))
-        .otherwise(pl.col('SystemNominalCOP'))
-        .alias('SystemSeasonalCOP')
-    )
-
     validate_fields = [
+        # Share information between SystemNominalCOP and SystemSeasonalCOP
         {
             "filter": pl.col('SystemNominalCOP').is_null(),
             "validate": [
@@ -2071,12 +2103,32 @@ def cleaning_hvacs(df):
                 {"SystemSeasonalCOP": pl.col("SystemNominalCOP")}
             ]
         },
+        # Convert presumably percentual results to ratios.
+        {
+            "filter": pl.col('SystemNominalCOP') > 10,
+            "validate": [
+                {"SystemNominalCOP": pl.col("SystemSeasonalCOP") / 100}
+            ]
+        },
+        {
+            "filter": pl.col('SystemSeasonalCOP') > 10,
+            "validate": [
+                {"SystemSeasonalCOP": pl.col("SystemNominalCOP") / 100}
+            ]
+        },
+        # If seasonal COP is greater than the nominal COP, coarce seasonal COP to nominal COP.
+        {
+            "filter": pl.col('SystemSeasonalCOP') > pl.col('SystemNominalCOP'),
+            "validate": [
+                {"SystemSeasonalCOP": pl.col('SystemNominalCOP')}
+            ]
+        },
         # Electricity sourced systems that are not related to heat pumps or resistances, should be converted
         # to one of them
             # Resistance
         {
             "filter": ((pl.col("SystemType") != "HeatPump") & (pl.col("SystemType") != "Resistance")) &
-                      (pl.col("SystemEnergySource") == "Electricity") & (pl.col("NominalCOP") <= 1),
+                      (pl.col("SystemEnergySource") == "Electricity") & (pl.col("SystemNominalCOP") <= 1),
             "validate": [
                 {"SystemType": pl.lit("Resistance")}
             ]
@@ -2093,7 +2145,7 @@ def cleaning_hvacs(df):
         {
             "filter": (pl.col("SystemType") == "HeatPump") & (pl.col("SystemEnergySource") == "Electricity"),
             "validate": [
-                {"SystemSeasonalCOP": {"min": 1.5, "max": 10, 'coarce': True}},
+                {"SystemSeasonalCOP": {"min": 1, "max": 10, 'coarce': True}},
                 {"SystemNominalCOP": {"min": 1.5, "max": 10, 'coarce': True}}
             ]
         },
@@ -2121,48 +2173,69 @@ def cleaning_hvacs(df):
                 {"SystemType": "AbsorptionHeatPump"}
             ]
         },
-        # COPs related to an absorption heat pump system should be
+        # COPs related to an absorption heat pump system should be between 1 to 10.
         {
             "filter": (pl.col("SystemType") == "AbsorptionHeatPump") & (pl.col("SystemEnergySource") != "Electricity"),
             "validate": [
-                {"SeasonalCOP": {"min": 1.5, "max": 10, 'coarce': True}},
-                {"NominalCOP": {"min": 1.5, "max": 10, 'coarce': True}}
+                {"SystemSeasonalCOP": {"min": 1, "max": 10, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 1.5, "max": 10, 'coarce': True}}
             ]
         },
+        # COPs related to a boiler should be between 0.5 to 1.
         {
             "filter": (pl.col("SystemType") == "Boiler") & (pl.col("SystemEnergySource") != "Electricity"),
             "validate": [
-                {"SeasonalCOP": {"min": 0.5, "max": 1, 'coarce': True}},
-                {"NominalCOP": {"min": 0.5, "max": 1, 'coarce': True}}
+                {"SystemSeasonalCOP": {"min": 0.5, "max": 1, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 0.5, "max": 1, 'coarce': True}}
             ]
         },
+        # COPs related to a condensing boiler should be between 0.8 to 1.2
         {
             "filter": (pl.col("SystemType") == "CondensingBoiler") & (pl.col("SystemEnergySource") != "Electricity"),
             "validate": [
-                {"SeasonalCOP": {"min": 0.8, "max": 1.2, 'coarce': True}},
-                {"NominalCOP": {"min": 0.8, "max": 1.2, 'coarce': True}}
+                {"SystemSeasonalCOP": {"min": 0.8, "max": 1.2, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 0.8, "max": 1.2, 'coarce': True}}
             ]
         },
-    ]
-
-    df = validate_fields_df(df, validate_fields)
-
-    return df
-
-def validate_envelopes(df):
-
-    validate_fields = [
+        # Assign a specific system to the unknown systems
+        # Heat pump - electricity sourced
         {
-            "filter": pl.col("EnvelopeType") == "WallWithAirContact",
+            "filter": (pl.col("SystemType") == "UnknownSystem") & (pl.col("SystemEnergySource") == "Electricity") &
+                      (pl.col("SystemNominalCOP") > 1),
             "validate": [
-                {"Transmittance": {"min": 0.1, "max": 2, 'coarce': True}}
+                {"SystemType": "HeatPump"},
+                {"SystemSeasonalCOP": {"min": 1, "max": 10, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 1.5, "max": 10, 'coarce': True}}
             ]
         },
+        # Resistance - electricity sourced
         {
-            "filter": pl.col("EnvelopeType") == "Window",
+            "filter": (pl.col("SystemType") == "UnknownSystem") & (pl.col("SystemEnergySource") == "Electricity") &
+                      (pl.col("SystemNominalCOP") <= 1),
             "validate": [
-                {"Transmittance": {"min": 0.1, "max": 2, 'coarce': True}},
-                {"SolarFactor ": {"min": 0.1, "max": 3, 'coarce': True}}
+                {"SystemType": "Resistance"},
+                {"SystemSeasonalCOP": {"min": 0.5, "max": 1, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 0.5, "max": 1, 'coarce': True}}
+            ]
+        },
+        # Boiler - fuel sourced
+        {
+            "filter": (pl.col("SystemType") == "UnknownSystem") & (pl.col("SystemEnergySource") != "Electricity") &
+                      (pl.col("SystemNominalCOP") > 1),
+            "validate": [
+                {"SystemType": "AbsorptionHeatPump"},
+                {"SystemSeasonalCOP": {"min": 1, "max": 10, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 1.5, "max": 10, 'coarce': True}}
+            ]
+        },
+        # AbsorptionHeatPump - fuel sourced
+        {
+            "filter": (pl.col("SystemType") == "UnknownSystem") & (pl.col("SystemEnergySource") != "Electricity") &
+                      (pl.col("SystemNominalCOP") <= 1),
+            "validate": [
+                {"SystemType": "Boiler"},
+                {"SystemSeasonalCOP": {"min": 0.5, "max": 1, 'coarce': True}},
+                {"SystemNominalCOP": {"min": 0.5, "max": 1, 'coarce': True}}
             ]
         }
     ]
@@ -2172,22 +2245,46 @@ def validate_envelopes(df):
     return df
 
 
+import hypercadaster_ES as hc
+hc.download(wd="data", province_codes=['08','25','17','43'])
+gdf = hc.merge(wd="data", province_codes=['08','25','17','43'])
+gdf.to_parquet(f"{hc.utils.results_dir("data")}/all_catalonia.parquet")
+f"{hc.utils.results_dir("data")}/all_catalonia.parquet"
+
+
 def validate_fields_df(df, validate_fields):
 
     for validate_field in validate_fields:
-        df = df.filter(validate_field['filter'])
+        # df = df.filter()
         for val in validate_field['validate']:
             key = list(val.keys())[0]
-            if val[key] is not dict:
+            if isinstance(val[key], dict):
+                if val[key]['coarce']:
+                    df = df.with_columns(
+                        pl.when(validate_field['filter'] & (pl.col(key) < val[key]['min']))
+                        .then(pl.lit(val[key]['min']))
+                        .when(validate_field['filter'] & (pl.col(key) > val[key]['max']))
+                        .then(pl.lit(val[key]['max']))
+                        .otherwise(pl.col(key))
+                        .alias(key))
+                else:
+                    df = df.with_columns(
+                        pl.when(validate_field['filter'] & (pl.col(key) < val[key]['min']))
+                        .then(pl.lit(None))
+                        .when(validate_field['filter'] & (pl.col(key) > val[key]['max']))
+                        .then(pl.lit(None))
+                        .otherwise(pl.col(key))
+                        .alias(key))
+            elif isinstance(val[key], pl.Expr):
                 df = df.with_columns(
-                    val[key]
+                    pl.when(validate_field['filter'])
+                    .then(val[key])
+                    .otherwise(pl.col(key))
                     .alias(key))
             else:
                 df = df.with_columns(
-                    pl.when(pl.col(key < val[key]['min']))
-                    .then(pl.lit(val[key]['min']) if val[key]['coarce'] else pl.lit(None))
-                    .when(pl.col(key > val[key]['max']))
-                    .then(pl.lit(val[key]['max']) if val[key]['coarce'] else pl.lit(None))
+                    pl.when(validate_field['filter'])
+                    .then(pl.lit(val[key]))
                     .otherwise(pl.col(key))
                     .alias(key))
 

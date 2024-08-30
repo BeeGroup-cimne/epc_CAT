@@ -25,7 +25,7 @@ envelopes = get_complete_socrata_dataset(
     limit = 1000,
     update = False)
 
-epcs = cleaning_epcs(df=epcs)
+epcs = cleaning_epcs(df=epcs, cadaster)
 envelopes = cleaning_envelopes(df=envelopes)
 hvacs = cleaning_hvacs(df=hvacs)
 
