@@ -96,7 +96,7 @@ def cleaning_epcs(df):
             'validation': {
                 'mapping': {
                     'Vivienda individual en bloque de viviendas': 'ResidentialDwelling',
-                    'Bloc d\'habitatges plurifamiliar': 'ResidentialMultifamilyBuilding',
+                    'Bloc d\'habitatges plurifamiliar': 'ResidentialMultiFamilyBuilding',
                     'Bloque de viviendas plurifamiliar': 'ResidentialMultiFamilyBuilding',
                     'Vivienda unifamiliar': 'ResidentialSingleFamilyBuilding',
                     'Terciario': 'TertiaryBuilding',
@@ -2244,12 +2244,12 @@ def cleaning_hvacs(df):
 
     return df
 
-
-import hypercadaster_ES as hc
-hc.download(wd="data", province_codes=['08','25','17','43'])
-gdf = hc.merge(wd="data", province_codes=['08','25','17','43'])
-gdf.to_parquet(f"{hc.utils.results_dir("data")}/all_catalonia.parquet")
-f"{hc.utils.results_dir("data")}/all_catalonia.parquet"
+#
+# import hypercadaster_ES as hc
+# hc.download(wd="data", province_codes=['08','25','17','43'])
+# gdf = hc.merge(wd="data", province_codes=['08','25','17','43'])
+# gdf.to_parquet(f"{hc.utils.results_dir("data")}/all_catalonia.parquet")
+# f"{hc.utils.results_dir("data")}/all_catalonia.parquet"
 
 
 def validate_fields_df(df, validate_fields):

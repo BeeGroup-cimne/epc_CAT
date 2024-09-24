@@ -1,7 +1,7 @@
 import os
 from utils import get_complete_socrata_dataset, cleaning_epcs, cleaning_envelopes, cleaning_hvacs
 
-data_dir = "data"
+data_dir = "/home/gmor/Nextcloud2/Beegroup/data/epc_CAT/"
 os.makedirs(data_dir, exist_ok=True)
 
 # EPCs dataset, ingest new data
@@ -25,8 +25,8 @@ envelopes = get_complete_socrata_dataset(
     limit = 1000,
     update = False)
 
-epcs = cleaning_epcs(df=epcs, cadaster)
-envelopes = cleaning_envelopes(df=envelopes)
+epcs = cleaning_epcs(df=epcs)
+envelopes = cleaning_envelopes(df=envelopes, epcs=epcs)
 hvacs = cleaning_hvacs(df=hvacs)
 
 # epcs = integrate_envelopes_to_epcs(epcs, envelopes)
