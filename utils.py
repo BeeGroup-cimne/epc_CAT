@@ -10,9 +10,9 @@ def get_page_socrata_dataset(url, limit, df=None):
     while r.status_code != 200:
         r = requests.get(url)
     r.encoding = 'utf-8'
-    sample_df = pl.read_csv(StringIO(r.text), n_rows=1)
-    schema = {col: pl.Utf8 for col in sample_df.columns}
-    df_ = pl.read_csv(StringIO(r.text), schema_overrides=schema)
+    # sample_df = pl.read_csv(StringIO(r.text), n_rows=1)
+    # schema = {col: pl.Utf8 for col in sample_df.columns}
+    df_ = pl.read_csv(StringIO(r.text), infer_schema=False)
     if len(df_) < limit:
         next_ = False
     else:
@@ -55,6 +55,7 @@ def get_complete_socrata_dataset(url, file, limit, update=True):
             result = get_page_socrata_dataset(f"{url}&$limit={limit}&$offset={offset}", limit, df=result['df'])
         result['df'] = result['df'].unique(subset=[':id'])
         result['df'].write_parquet(file)
+        print('parquet written')
         return result['df']
     else:
         return df
@@ -2318,10 +2319,12 @@ def filter_and_map(df, mapping_file):
                     flt = [item for item in df[col_name].unique() if item not in validation['mapping'].keys() and
                            item is not None]
                     if len(flt) > 0:
-                        print(f"Column: {col_name}\n"
-                              f"\tParsed from original column {key}\n"
-                              f"\tFaulty elements in mapping: {f"'{"'\n\t\t\t\t\t\t\t\t'".join(flt)}'"}",
-                          file=sys.stderr)
+                        string = (
+                            f"Column: {col_name}\n"
+                            f"\tParsed from original column {key}\n"
+                            f"\tFaulty elements in mapping: {'  '.join(flt)}"
+                        )
+                        print(string)
                 if 'default' in validation.keys():
                     df = df.with_columns(
                         pl.col(col_name).replace(validation['mapping'], default=validation.get('default'))
