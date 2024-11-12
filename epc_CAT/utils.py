@@ -55,7 +55,6 @@ def get_complete_socrata_dataset(url, file, limit, update=True):
             result = get_page_socrata_dataset(f"{url}&$limit={limit}&$offset={offset}", limit, df=result['df'])
         result['df'] = result['df'].unique(subset=[':id'])
         result['df'].write_parquet(file)
-        print('parquet written')
         return result['df']
     else:
         return df
@@ -2353,4 +2352,12 @@ def filter_and_map(df, mapping_file):
         if required:
             df = df.filter(pl.col(col_name).is_not_null())
 
+    return df
+
+def integrate_envelopes_to_epcs(envelopes,epcs):
+    df = envelopes.join(epcs, on=['MainUse', 'IdFromOrganization', 'BuiltArea'])
+    return df
+
+def integrate_hvacs_to_epcs(hvacs,epcs):
+    df = hvacs.join(epcs,on="IdFromOrganization",how="full",coalesce=True)
     return df
