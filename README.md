@@ -4,25 +4,25 @@ This is a Python library to ingest the most updated energy performance certifica
 
 ## How to install the library?
 1. Download the repository in your own system: git clone
-
-2. Create library: python setup.py sdist
-
-3. Install library: pip install dist/epc_CAT-0.0.3.tar.gz
+2. Use the virtualenv where you want to install the library
+3. Install setuptools: pip install setuptools
+4. Create the library: python setup.py sdist
+5. Install library: pip install dist/epc_cat-1.0.0.tar.gz
 
 ## How to use it?
 ```python
-import epc_CAT
+import epc_CAT as epc
 
 path = "data"
 
 # Return the available collections.
-collections = epc_CAT.available_collections()
+collections = epc.available_collections()
 
 # Download raw data in the `path: str` from the specified `collections: list`. Decide whether to `update`: bool` (True =  Do not take into account that datasets have already been downloaded). 
-raw_data = epc_CAT.download(collections=collections, wd=path,update=False)
+epc_dfs = epc.load(collections=collections, wd=path, update=False)
 
-# Pre-process the data and merge all the energy performance certificates (epc) and the heating, ventilation and air conditioning (hvac) per building
-result = epc_CAT.merge(wd=path)
+# # Pre-process the data and merge all the energy performance certificates (epc) and the heating, ventilation and air conditioning (hvac) per building
+# result = epc_CAT.merge(wd=path)
 ```
 
 ## Authors

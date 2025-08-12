@@ -10,23 +10,29 @@ endpoints = {
 
 def available_collections():
     collections = ['epcs','hvacs','envelopes']
-    print(','.join(collections))
-
     return collections
 
 
-def download(collections=None, wd='data',update=False):
+def load(collections=None, wd='data',update=False):
     if collections == None:
         collections = available_collections()
-    results = [None] * len(collections)
+    elif 'epcs' not in collections:
+        collections = ['epcs'] + collections
+    results = {}
     
     os.makedirs(wd,exist_ok=True)
     for idx, collec in enumerate(collections):    
-        results[idx] = utils.get_complete_socrata_dataset(
+        results[collec] = utils.get_complete_socrata_dataset(
             url=endpoints[collec],
             file=f"{wd}/{collec}.parquet",
             limit=1000,
             update = update)
+        if collec == 'epcs':
+            results[collec] = utils.cleaning_epcs(results[collec])
+        elif collec == 'envelopes':
+            results[collec] = utils.cleaning_envelopes(results[collec], epcs = results['epcs'])
+        elif collec == 'hvacs':
+            results[collec] = utils.cleaning_hvacs(results[collec])
     return results
 
 

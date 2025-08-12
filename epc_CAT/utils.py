@@ -2,7 +2,7 @@ import requests
 import polars as pl
 from io import StringIO
 import os
-import sys
+import numpy as np
 
 def get_page_socrata_dataset(url, limit, df=None):
 
@@ -77,8 +77,13 @@ def cleaning_epcs(df):
             'dtype': pl.Utf8,
             'required': True
         },
+        'data_entrada': {
+            'name': 'Date',
+            'dtype': pl.Utf8,
+            'required': True
+        },
         'metres_cadastre': {
-            'name': 'CertifiedBuiltArea',
+            'name': 'CertificateBuiltArea',
             'dtype': pl.Float32,
             'validation': {
                 'min': 0,
@@ -111,12 +116,12 @@ def cleaning_epcs(df):
             'required': True
         },
         'qualificaci_de_consum_d': {
-            'name': 'RatingPrimaryNonRenew',
+            'name': 'Total__PrimaryNonRenewableRate',
             'dtype': pl.Utf8,
             'required': True
         },
         'energia_prim_ria_no_renovable': {
-            'name': 'PrimaryNonRenewIntensity',
+            'name': 'Total__PrimaryNonRenewableIntensity',
             'dtype': pl.Float32,
             'required': True
         },
@@ -126,17 +131,17 @@ def cleaning_epcs(df):
             'required': False
         },
         'qualificacio_d_emissions': {
-            'name': 'RatingCO2Emissions',
+            'name': 'Total__CO2EmissionsRate',
             'dtype': pl.Utf8,
             'required': True
         },
         'emissions_de_co2': {
-            'name': 'CO2Emissions',
+            'name': 'Total__CO2Emissions',
             'dtype': pl.Float32,
             'required': True
         },
         'consum_d_energia_final': {
-            'name': 'EnergyConsumptionTotalIntensity',
+            'name': 'Total__EnergyConsumptionIntensity',
             'dtype': pl.Float32,
             'required': True
         },
@@ -255,83 +260,83 @@ def cleaning_epcs(df):
             }
         },
         'qualificaci_emissions': {
-            'name': 'RatingCO2EmissionsHeating',
+            'name': 'Heating__CO2EmissionsRate',
             'dtype': pl.Utf8
         },
         'emissions_calefacci': {
-            'name': 'CO2EmissionsHeating',
+            'name': 'Heating__CO2Emissions',
             'dtype': pl.Float32
         },
         'qualificaci_emissions_1': {
-            'name': 'RatingCO2EmissionsCooling',
+            'name': 'Cooling__CO2EmissionsRate',
             'dtype': pl.Utf8
         },
         'emissions_refrigeraci': {
-            'name': 'CO2EmissionsCooling',
+            'name': 'Cooling__CO2Emissions',
             'dtype': pl.Float32
         },
         'qualificaci_emissions_acs': {
-            'name': 'RatingCO2EmissionsDHW',
+            'name': 'DHW__CO2EmissionsRate',
             'dtype': pl.Utf8
         },
         'emissions_acs': {
-            'name': 'CO2EmissionsDHW',
+            'name': 'DHW__CO2Emissions',
             'dtype': pl.Float32
         },
         'qualificaci_emissions_2': {
-            'name': 'RatingCO2EmissionsLighting',
+            'name': 'Lighting__CO2EmissionsRate',
             'dtype': pl.Utf8
         },
         'emissions_enllumenament': {
-            'name': 'CO2EmissionsLighting',
+            'name': 'Lighting__CO2Emissions',
             'dtype': pl.Float32
         },
         'qualificaci_energia_calefacci': {
-            'name': 'RatingPrimaryNonRenewHeating',
+            'name': 'Heating__PrimaryNonRenewableRate',
             'dtype': pl.Utf8
         },
         'energia_calefacci': {
-            'name': 'PrimaryNonRenewHeatingIntensity',
+            'name': 'Heating__PrimaryNonRenewableIntensity',
             'dtype': pl.Float32
         },
         'qualificaci_energia': {
-            'name': 'RatingPrimaryNonRenewCooling',
+            'name': 'Cooling__PrimaryNonRenewableRate',
             'dtype': pl.Utf8
         },
         'energia_refrigeraci': {
-            'name': 'PrimaryNonRenewCoolingIntensity',
+            'name': 'Cooling__PrimaryNonRenewableIntensity',
             'dtype': pl.Float32
         },
         'qualificaci_energia_acs': {
-            'name': 'RatingPrimaryNonRenewDHW',
+            'name': 'DHW__PrimaryNonRenewableRate',
             'dtype': pl.Utf8
         },
         'energia_acs': {
-            'name': 'PrimaryNonRenewDHWIntensity',
+            'name': 'DHW__PrimaryNonRenewableIntensity',
             'dtype': pl.Float32
         },
         'qualificaci_energia_1': {
-            'name': 'RatingPrimaryNonRenewLighting',
+            'name': 'Lighting__PrimaryNonRenewableRate',
             'dtype': pl.Utf8
         },
         'energia_enllumenament': {
-            'name': 'PrimaryNonRenewLightingIntensity',
+            'name': 'Lighting__PrimaryNonRenewableIntensity',
             'dtype': pl.Float32
         },
         'qualificaci_energia_calefacci_1': {
-            'name': 'RatingThermalDemandHeating',
+            'name': 'Heating__ThermalDemandRate',
             'dtype': pl.Utf8
         },
         'energia_calefacci_demanda': {
-            'name': 'ThermalDemandHeatingIntensity',
+            'name': 'Heating__ThermalDemandIntensity',
             'dtype': pl.Float32
         },
         'qualificaci_energia_2': {
-            'name': 'RatingThermalDemandCooling',
+            'name': 'Cooling__ThermalDemandRate',
             'dtype': pl.Utf8
         },
         'energia_refrigeraci_demanda': {
-            'name': 'ThermalDemandCoolingIntensity',
+            'name': 'Cooling__ThermalDemandIntensity',
             'dtype': pl.Float32
         },
         'ventilacio_us_residencial': {
@@ -373,8 +378,14 @@ def cleaning_epcs(df):
 
     # Check if the cadastral reference has a correct format, and avoid df without it
     df = df.filter(pl.col('CadastralReference').str.contains(r"^[a-zA-Z0-9]{14,}$"))
+
     # Coarce the cadastral reference to the building level
-    df.insert_column(0, pl.Series('DwellingCadastralReference', df['CadastralReference'].str.head(n=20)))
+    df = df.with_columns(
+        pl.when(df["CadastralReference"].str.len_chars() == 20)
+        .then(df["CadastralReference"].str.slice(0, 20))
+        .otherwise(np.nan)
+        .alias("BuildingSpaceCadastralReference")
+    )
     # Coarce the cadastral reference to the building level
     df.insert_column(0, pl.Series('BuildingCadastralReference', df['CadastralReference'].str.head(n=14)))
     # Coarce the cadastral reference to the building island level

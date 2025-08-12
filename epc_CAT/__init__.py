@@ -1,1 +1,1 @@
-from .functions import  available_collections, download, merge
+from .functions import  available_collections, load, merge
