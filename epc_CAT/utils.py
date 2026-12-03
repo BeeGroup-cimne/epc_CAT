@@ -22,11 +22,11 @@ def get_page_socrata_dataset(url, limit, df=None):
             # Ensure both DataFrames have the same schema
             for col in df.columns:
                 if col not in df_.columns:
-                    df_ = df_.with_column(pl.lit(None).alias(col).cast(pl.Utf8))
+                    df_ = df_.with_columns(pl.lit(None).alias(col).cast(pl.Utf8))
             for col in df_.columns:
                 if col not in df.columns:
-                    df = df.with_column(pl.lit(None).alias(col).cast(pl.Utf8))
-            df_ = df.vstack(df_)
+                    df = df.with_columns(pl.lit(None).alias(col).cast(pl.Utf8))
+            df_ = df.vstack(df_.select(df.columns))
     else:
         df_ = df
     return {'df': df_, 'continue': next_}
@@ -2337,7 +2337,7 @@ def filter_and_map(df, mapping_file):
                         print(string)
                 if 'default' in validation.keys():
                     df = df.with_columns(
-                        pl.col(col_name).replace(validation['mapping'], default=validation.get('default'))
+                        pl.col(col_name).replace_strict(validation['mapping'], default=validation.get('default'))
                     )
                 else:
                     df = df.with_columns(
