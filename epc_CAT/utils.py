@@ -2,62 +2,87 @@ import requests
 import polars as pl
 from io import StringIO
 import os
+import glob
+import shutil
+import time
 import numpy as np
 
-def get_page_socrata_dataset(url, limit, df=None):
-
-    r = requests.get(url)
-    while r.status_code != 200:
-        r = requests.get(url)
-    r.encoding = 'utf-8'
-    # sample_df = pl.read_csv(StringIO(r.text), n_rows=1)
-    # schema = {col: pl.Utf8 for col in sample_df.columns}
-    df_ = pl.read_csv(StringIO(r.text), infer_schema=False)
-    if len(df_) < limit:
-        next_ = False
-    else:
-        next_ = True
-    if len(df_)>0:
-        if df is not None and len(df)>0:
-            # Ensure both DataFrames have the same schema
-            for col in df.columns:
-                if col not in df_.columns:
-                    df_ = df_.with_columns(pl.lit(None).alias(col).cast(pl.Utf8))
-            for col in df_.columns:
-                if col not in df.columns:
-                    df = df.with_columns(pl.lit(None).alias(col).cast(pl.Utf8))
-            df_ = df.vstack(df_.select(df.columns))
-    else:
-        df_ = df
-    return {'df': df_, 'continue': next_}
+def get_page_socrata_dataset(url, params, max_retries=10):
+    """
+    Download one page of a Socrata dataset. All the columns are read as strings.
+    Failed requests are retried, waiting a bit longer after each attempt.
+    :param url: Socrata CSV endpoint of the dataset.
+    :param params: SoQL query parameters ($select, $where, $order, $limit...).
+    :param max_retries: number of attempts before raising an error.
+    :return: DataFrame with the rows of the page (empty when there are no more rows).
+    """
+    for attempt in range(1, max_retries + 1):
+        try:
+            r = requests.get(url, params=params, timeout=300)
+            if r.status_code == 200:
+                r.encoding = 'utf-8'
+                return pl.read_csv(StringIO(r.text), infer_schema=False)
+            print(f"\tHTTP {r.status_code}, retrying ({attempt}/{max_retries})...")
+        except requests.RequestException as e:
+            print(f"\t{e}, retrying ({attempt}/{max_retries})...")
+        time.sleep(5 * attempt)
+    raise RuntimeError(f"Could not download {url} with {params}")
 
 
 def get_complete_socrata_dataset(url, file, limit, update=True):
-
-    offset = 0
-    url = f"{url}$select=:*, *&$order=:updated_at"
-
+    """
+    Download a complete Socrata dataset paging by the row identifier (:id), so every page takes
+    the same time wherever it is in the dataset. Each page is saved to `{file}.parts/` as soon as
+    it is downloaded: if the download is interrupted, calling the function again resumes it.
+    When all the pages are downloaded, they are merged into `file` and the parts are removed.
+    If `file` already exists, it is reused and, if `update` is True, only the rows modified after
+    its last `:updated_at` are downloaded and added.
+    :return: DataFrame with the dataset (all the columns as strings).
+    """
+    where = None
     if os.path.exists(file):
         print(f"Reusing the already downloaded data, loading the dataset...")
         df = pl.read_parquet(file)
-        last_date = df.select(pl.col(':updated_at').max()).to_numpy()[0][0]
-        url = f"{url}&$where=:updated_at > '{last_date}'"
+        if not update:
+            return df
+        last_date = df.select(pl.col(':updated_at').max()).item()
+        where = f":updated_at > '{last_date}'"
     else:
         df = None
 
-    if update or df is None:
-        print(f"Downloading dataset from {offset + 1} to {offset + limit}")
-        result = get_page_socrata_dataset(f"{url}&$limit={limit}&$offset={offset}", limit, df=df)
-        del df
-        while result['continue']:
-            offset += limit
-            print(f"\tfrom {offset + 1} to {offset + limit}")
-            result = get_page_socrata_dataset(f"{url}&$limit={limit}&$offset={offset}", limit, df=result['df'])
-        result['df'] = result['df'].unique(subset=[':id'])
-        result['df'].write_parquet(file)
-        return result['df']
-    else:
-        return df
+    parts_dir = f"{file}.parts"
+    os.makedirs(parts_dir, exist_ok=True)
+    parts = sorted(glob.glob(f"{parts_dir}/part_*.parquet"))
+    n_parts = len(parts)
+    last_id = None
+    if parts:
+        last_id = pl.read_parquet(parts[-1], columns=[':id'])[':id'][-1]
+        print(f"Resuming the download after {n_parts} already downloaded pages...")
+
+    print(f"Downloading dataset from {n_parts * limit + 1} to {(n_parts + 1) * limit}")
+    while True:
+        conditions = [c for c in [where, f":id > '{last_id}'" if last_id else None] if c]
+        params = {'$select': ':*, *', '$order': ':id', '$limit': limit}
+        if conditions:
+            params['$where'] = ' AND '.join(conditions)
+        page = get_page_socrata_dataset(url, params)
+        if len(page) == 0:
+            break
+        page.write_parquet(f"{parts_dir}/part_{n_parts:05d}.parquet")
+        n_parts += 1
+        last_id = page[':id'][-1]
+        if len(page) < limit:
+            break
+        print(f"\tfrom {n_parts * limit + 1} to {(n_parts + 1) * limit}")
+
+    if n_parts > 0:
+        new = pl.read_parquet(f"{parts_dir}/part_*.parquet")
+        df = new if df is None else pl.concat([df, new], how='diagonal_relaxed')
+        df = df.unique(subset=[':id'])
+        df.write_parquet(f"{file}.tmp")
+        os.replace(f"{file}.tmp", file)
+    shutil.rmtree(parts_dir)
+    return df
 
 
 def cleaning_epcs(df):

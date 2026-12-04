@@ -3,7 +3,7 @@ from setuptools import find_packages, setup
 
 HERE = pathlib.Path(__file__).parent
 
-VERSION = '1.0.1'
+VERSION = '1.1.0'
 PACKAGE_NAME = 'epc_CAT'
 AUTHOR = 'Jose Manuel Broto, Gerard Mor'
 AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu, gmor@cimne.upc.edu'

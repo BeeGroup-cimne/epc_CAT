@@ -6,3 +6,4 @@ __pycache__/
 *.ipynb
 epc_CAT.egg-info
 dist
+.venv/

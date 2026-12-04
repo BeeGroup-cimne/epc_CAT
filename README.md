@@ -20,12 +20,12 @@ path = "data"
 # Return the available collections.
 collections = epc.available_collections()
 
-# Download raw data in the `path: str` from the specified `collections: list`. Decide whether to `update`: bool` (True =  Do not take into account that datasets have already been downloaded). 
+# Download raw data in the `path: str` from the specified `collections: list`. Datasets already downloaded in `path` are reused; with `update: bool` = True, the rows modified since the last download are also downloaded and added.
 epc_dfs = epc.load(collections=collections, wd=path, update=False)
 
 # Pre-process the data and merge all the energy performance certificates (epc) and the heating, ventilation and air conditioning (hvac) per building.
-# It writes `{path}/ingested.parquet` and returns nothing.
-epc.merge(wd=path)
+# It writes `{path}/ingested.parquet` and returns the merged DataFrame.
+result = epc.merge(wd=path)
 ```
 
 ## Authors

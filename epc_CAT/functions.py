@@ -25,7 +25,7 @@ def load(collections=None, wd='data',update=False):
         results[collec] = utils.get_complete_socrata_dataset(
             url=endpoints[collec],
             file=f"{wd}/{collec}.parquet",
-            limit=1000,
+            limit=50000,
             update = update)
         if collec == 'epcs':
             results[collec] = utils.cleaning_epcs(results[collec])
@@ -50,7 +50,7 @@ def merge(wd='data'):
                 results[idx] = utils.get_complete_socrata_dataset(
                     url=endpoints[collec],
                     file=f"{wd}/{collec}.parquet",
-                    limit=1000,
+                    limit=50000,
                     update = True)
             else:
                 print("Data not integrated")
@@ -59,7 +59,7 @@ def merge(wd='data'):
             results[idx] = utils.get_complete_socrata_dataset(
                     url=endpoints[collec],
                     file=f"{wd}/{collec}.parquet",
-                    limit=1000,
+                    limit=50000,
                     update = False)
         
     epcs = utils.cleaning_epcs(df=results[0])
